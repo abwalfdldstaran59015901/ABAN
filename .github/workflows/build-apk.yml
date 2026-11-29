@@ -29,7 +29,7 @@ jobs:
           rm -rf android
           flutter create --platforms=android --org ir.aban --project-name aban_as .
 
-      - name: Raise compileSdk and allow internet in release
+      - name: Raise compileSdk, allow internet, harden the manifest
         run: |
           cat > fix_android.py <<'PY'
           import os
@@ -67,10 +67,43 @@ jobs:
                   s = re.sub(r'(<manifest[^>]*>)',
                              r'\1\n    <uses-permission android:name="android.permission.INTERNET" />',
                              s, count=1)
-                  open(MANIFEST, 'w', encoding='utf-8').write(s)
-                  print('INTERNET permission added')
+              if 'android:allowBackup' not in s:
+                  s = s.replace('<application', '<application android:allowBackup="false" android:usesCleartextTraffic="false"', 1)
+              open(MANIFEST, 'w', encoding='utf-8').write(s)
+              print('manifest: internet on, backup off, cleartext off')
           PY
           python3 fix_android.py
+
+      - name: Download the Persian font and register it
+        run: |
+          mkdir -p assets/fonts
+          for w in Regular Medium Bold ExtraBold Black; do
+            curl -fL -o assets/fonts/Vazirmatn-$w.ttf \
+              https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-$w.ttf
+          done
+          cat > add_font.py <<'PY'
+          s = open('pubspec.yaml', encoding='utf-8').read()
+          if 'family: Vazirmatn' not in s:
+              block = (
+                  "  fonts:\n"
+                  "    - family: Vazirmatn\n"
+                  "      fonts:\n"
+                  "        - asset: assets/fonts/Vazirmatn-Regular.ttf\n"
+                  "        - asset: assets/fonts/Vazirmatn-Medium.ttf\n"
+                  "          weight: 500\n"
+                  "        - asset: assets/fonts/Vazirmatn-Bold.ttf\n"
+                  "          weight: 700\n"
+                  "        - asset: assets/fonts/Vazirmatn-ExtraBold.ttf\n"
+                  "          weight: 800\n"
+                  "        - asset: assets/fonts/Vazirmatn-Black.ttf\n"
+                  "          weight: 900\n"
+                  "  assets:"
+              )
+              s = s.replace('  assets:', block, 1)
+              open('pubspec.yaml', 'w', encoding='utf-8').write(s)
+              print('font registered')
+          PY
+          python3 add_font.py
 
       - name: Get packages
         run: flutter pub get
