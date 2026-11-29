@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../format.dart';
+import '../pdf/pdf_common.dart';
 
 const _fontUrl =
     'https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Regular.ttf';
@@ -75,8 +76,8 @@ Future<void> printPeriodTable({
         ),
       ),
       pw.SizedBox(height: 12),
-      pw.Row(
-        children: [
+      rtlRow(
+        [
           _box('تعداد واحد', toFa('${rows.length}')),
           _box('جمع قبض‌ها', fmtMoney(total)),
           _box('جمع پرداختی', fmtMoney(paid)),
@@ -85,8 +86,8 @@ Future<void> printPeriodTable({
       ),
       pw.SizedBox(height: 12),
       pw.Table.fromTextArray(
-        headers: ['#', 'واحد', 'نام ساکن', 'مبلغ قبض', 'پرداختی', 'وضعیت'],
-        data: data,
+        headers: ['#', 'واحد', 'نام ساکن', 'مبلغ قبض', 'پرداختی', 'وضعیت'].reversed.toList(),
+        data: data.map((r) => r.reversed.toList()).toList(),
         headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 10),
         headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF14213D)),
         cellStyle: const pw.TextStyle(fontSize: 9),

@@ -67,8 +67,8 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } on ApiException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
-      setState(() => _error = 'ورود انجام نشد؛ دوباره تلاش کنید');
+    } catch (e) {
+      setState(() => _error = 'ورود انجام نشد: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

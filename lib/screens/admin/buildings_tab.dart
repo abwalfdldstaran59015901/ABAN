@@ -15,6 +15,8 @@ class BuildingsTab extends StatefulWidget {
 }
 
 class _BuildingsTabState extends State<BuildingsTab> {
+  bool _limitOn = true;
+  List<Map<String, dynamic>> _locks = [];
   List<Map<String, dynamic>> _rows = [];
   bool _loading = true;
   String? _error;
@@ -33,6 +35,16 @@ class _BuildingsTabState extends State<BuildingsTab> {
         _rows = rows.cast<Map<String, dynamic>>();
         _error = null;
       });
+      try {
+        final on = await rpc('admin_get_rate_limit', {'p_admin_key': appState.adminKey});
+        final locks = await rpc('admin_locked_units', {'p_admin_key': appState.adminKey}) as List;
+        if (mounted) {
+          setState(() {
+            _limitOn = on == true;
+            _locks = locks.cast<Map<String, dynamic>>();
+          });
+        }
+      } catch (_) {}
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -49,7 +61,9 @@ class _BuildingsTabState extends State<BuildingsTab> {
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(16),
-        children: _rows.map((b) {
+        children: [
+          _securityCard(),
+          ..._rows.map((b) {
           final active = b['is_active'] == true;
           final plan = b['plan']?.toString() ?? 'normal';
           final planText = plan == 'free' ? 'رایگان' : (plan == 'half' ? 'نیم‌بها' : 'عادی');
@@ -90,6 +104,67 @@ class _BuildingsTabState extends State<BuildingsTab> {
             ),
           );
         }).toList(),
+        ],
+      ),
+    );
+  }
+
+  Widget _securityCard() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('محدودیت ورود ساکنین', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                ),
+                Switch(
+                  value: _limitOn,
+                  onChanged: (v) async {
+                    final ok = await runApi(context, () async {
+                      await rpc('admin_set_rate_limit', {'p_admin_key': appState.adminKey, 'p_enabled': v});
+                    });
+                    if (ok && mounted) setState(() => _limitOn = v);
+                  },
+                ),
+              ],
+            ),
+            const Text(
+              'سه کد اشتباه: قفل دو دقیقه. هر سه اشتباه بعدی: قفل یک روز.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.6),
+            ),
+            if (_locks.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              ..._locks.map((l) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('${l['building_name'] ?? ''} · واحد ${l['unit_label'] ?? ''}',
+                              style: const TextStyle(fontSize: 13)),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            final ok = await runApi(context, () async {
+                              await rpc('admin_clear_unit_lock', {
+                                'p_admin_key': appState.adminKey,
+                                'p_code': l['building_code'],
+                                'p_unit_label': l['unit_label'],
+                              });
+                            }, done: 'قفل برداشته شد');
+                            if (ok) _load();
+                          },
+                          child: const Text('برداشتن قفل'),
+                        ),
+                      ],
+                    ),
+                  )),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -207,6 +282,7 @@ class _BuildingDetailPageState extends State<BuildingDetailPage> {
             ),
             const SizedBox(height: 12),
             _action(Icons.manage_accounts_outlined, 'ویرایش مدیر', () => _editManager(newManager: false)),
+            _action(Icons.credit_card_outlined, 'شماره کارت مدیر', _editCard),
             _action(Icons.person_add_alt_1_outlined, 'ثبت مدیر جدید', () => _editManager(newManager: true)),
             _action(Icons.drive_file_rename_outline, 'عوض کردن اسم ساختمان', _rename),
             _action(Icons.history, 'گزارش فعالیت ساختمان',
@@ -238,6 +314,27 @@ class _BuildingDetailPageState extends State<BuildingDetailPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _editCard() async {
+    final vals = await askFields(context,
+        title: 'شماره کارت مدیر',
+        fields: const [
+          FieldSpec('holder', 'نام صاحب کارت'),
+          FieldSpec('card', 'شماره کارت (۱۶ رقم)', ltr: true),
+          FieldSpec('bank', 'نام بانک'),
+        ]);
+    if (vals == null) return;
+    final ok = await runApi(context, () async {
+      await rpc('admin_set_bank', {
+        'p_admin_key': _key,
+        'p_code': _code,
+        'p_holder': vals['holder'],
+        'p_card': vals['card'],
+        'p_bank': vals['bank'],
+      });
+    }, done: 'شماره کارت ذخیره شد');
+    if (ok) _changed = true;
   }
 
   Widget _action(IconData icon, String text, VoidCallback onTap, {bool danger = false}) {

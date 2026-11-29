@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
+import 'format.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -37,6 +38,10 @@ Future<dynamic> rpc(String fn, Map<String, dynamic> args) async {
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode >= 300) {
       final raw = (data is Map ? data['message'] : null)?.toString() ?? 'خطای سرور';
+      if (raw.startsWith('RATE_LIMITED_SECONDS:')) {
+        final sec = int.tryParse(raw.split(':').last) ?? 60;
+        throw ApiException(_waitMessage(sec));
+      }
       throw ApiException(_errors[raw] ?? raw);
     }
     return data;
@@ -45,4 +50,11 @@ Future<dynamic> rpc(String fn, Map<String, dynamic> args) async {
   } on HttpException {
     throw ApiException('اتصال برقرار نشد؛ اینترنت را بررسی کنید');
   }
+}
+
+String _waitMessage(int sec) {
+  final text = sec >= 3600
+      ? '${toFa('${(sec / 3600).ceil()}')} ساعت'
+      : '${toFa('${(sec / 60).ceil()}')} دقیقه';
+  return 'تعداد تلاش‌های اشتباه زیاد است. $text دیگر دوباره امتحان کنید.';
 }

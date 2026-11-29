@@ -107,3 +107,8 @@ pw.Widget pdfFooter() {
     ),
   );
 }
+
+/// A row whose first child is placed on the right (right-to-left reading order).
+pw.Widget rtlRow(List<pw.Widget> children) {
+  return pw.Row(children: children.reversed.toList());
+}
